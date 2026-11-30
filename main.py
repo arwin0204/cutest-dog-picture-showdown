@@ -245,6 +245,10 @@ def build():
     cv.rotated_ellipse(179, 515, 43, 159, -14, FUR_INNER)
     cv.rotated_ellipse(845, 511, 73, 206, 14, FUR_DARK)
     cv.rotated_ellipse(845, 515, 43, 159, 14, FUR_INNER)
+    # Soft shading along the lower inner ear, so the ears read as folded
+    # fur rather than flat shapes.
+    cv.rotated_ellipse(196, 620, 30, 96, -14, (160, 98, 32), 110)
+    cv.rotated_ellipse(828, 620, 30, 96, 14, (160, 98, 32), 110)
 
     # Head.
     cv.ellipse(cx, cy, head_rx, head_ry, FUR)
@@ -298,6 +302,10 @@ def build():
     cv.polygon([(bx + 8, by + 12), (bx + 31, by + 77),
                 (bx + 4, by + 70)], BOW_DARK)
 
+    # Soft ground shadow under the puppy, grounding it on the grass.
+    cv.ellipse(cx, 972, 330, 34, (52, 96, 48), 80)
+    cv.ellipse(cx, 968, 262, 24, (52, 96, 48), 70)
+
     # Paws at the bottom.
     for px in (338, 686):
         cv.ellipse(px, 960, 125, 90, FUR)
@@ -322,9 +330,15 @@ def png_bytes(cv):
     raw = bytearray()
     stride = cv.w * 3
     for y in range(cv.h):
-        raw.append(0)
-        raw += cv.buf[y * stride:(y + 1) * stride]
-    idat = zlib.compress(bytes(raw), 6)
+        # Filter type 1 (Sub): each byte stores the difference from the
+        # byte 3 positions to its left, which compresses much better
+        # than filter 0 on smooth gradients and flat fills.
+        row = cv.buf[y * stride:(y + 1) * stride]
+        raw.append(1)
+        raw += row[:3]
+        raw += bytes((row[i] - row[i - 3]) & 0xFF
+                     for i in range(3, stride))
+    idat = zlib.compress(bytes(raw), 9)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
             + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
 
